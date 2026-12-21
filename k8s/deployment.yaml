@@ -1,0 +1,67 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: github-slack-secrets
+  namespace: default
+type: Opaque
+stringData:
+  SLACK_WEBHOOK_URL: "https://hooks.slack.com/services/YOUR/WEBHOOK/URL"
+  GITHUB_SECRET: "your-random-secret-string"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: github-slack-notifier
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: github-slack-notifier
+  template:
+    metadata:
+      labels:
+        app: github-slack-notifier
+    spec:
+      containers:
+        - name: notifier
+          image: <YOUR_AWS_ACCOUNT_ID>.dkr.ecr.<REGION>.amazonaws.com/github-slack-notifier:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3000
+          envFrom:
+            - secretRef:
+                name: github-slack-secrets
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "100m"
+              memory: "128Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 1000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: github-slack-notifier
+  namespace: default
+spec:
+  selector:
+    app: github-slack-notifier
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 3000
